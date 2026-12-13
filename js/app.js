@@ -181,14 +181,17 @@
   /* ---------- audio: recognition + live waveform ---------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recog = null, stream = null, raf = 0, actx = null, mrec = null;
-  let an = null, idleT = 0;
+  let an = null, idleT = 0, endT = 0, capT = 0;
+  // iPhone/iPad: Safari's speech recognition fights a second open microphone, and must start inside the tap.
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // Stop one recording but keep the microphone open, so the next attempt starts at once.
   function stopCapture() {
+    clearTimeout(endT); clearTimeout(capT);
     if (recog) { try { recog.abort(); } catch (e) { /* ignore */ } recog = null; }
     if (mrec && mrec.state === 'recording') { try { mrec.stop(); } catch (e) { /* ignore */ } }
     mrec = null;
     cancelAnimationFrame(raf); raf = 0;
-    clearTimeout(idleT); idleT = setTimeout(releaseMic, 20000); // close the mic after 20 s without recording
+    clearTimeout(idleT); idleT = setTimeout(releaseMic, IOS ? 0 : 20000); // close the mic after 20 s without recording
   }
   function releaseMic() {
     clearTimeout(idleT);
@@ -232,6 +235,7 @@
     Object.assign(ui, { rec: 'listening', ready: false, interim: '' }); render(true);
     discardRecording();
     try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    if (IOS) { startRecognition(); return; }
     // Open the microphone first, then start recognition, so the two do not compete for the device.
     openMeter(drawWave).catch(() => { /* waveform and replay are optional */ }).then(() => {
       if (ui.rec !== 'listening') { stopCapture(); return; } // stopped before the mic opened
@@ -250,17 +254,19 @@
       try { m.start(); } catch (e) { /* replay is optional */ }
     }
     function startRecognition() {
-    const r = new SR(); r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1;
+    const r = new SR(); r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = true;
     let finalText = '';
+    const finish = () => { try { r.stop(); } catch (er) { /* ignore */ } };
+    const it0 = cur(), words = it0 && it0.text ? norm(it0.text).split(' ').filter(Boolean).length : 1;
+    capT = setTimeout(finish, Math.min(15000, 5000 + words * 800)); // hard limit for one attempt
     r.onresult = (e) => {
-      let t = ''; for (const res of e.results) t += res[0].transcript;
+      let t = ''; for (const res of e.results) t += (t ? ' ' : '') + res[0].transcript.trim();
       ui.interim = t; const el = $('#interim'); if (el) el.textContent = '“' + t + '”';
       if (e.results[e.results.length - 1].isFinal) finalText = t;
-      const it = cur();
-      if (it && it.text && !finalText) {
-        const got = norm(t).split(' ').filter(Boolean), want = norm(it.text).split(' ').filter(Boolean);
-        if (want.length && want.every((w) => got.some((h) => sim(w, h) >= 0.85))) { finalText = t; try { r.stop(); } catch (er) { /* ignore */ } }
-      }
+      const it = cur(), got = norm(t).split(' ').filter(Boolean), want = it && it.text ? norm(it.text).split(' ').filter(Boolean) : [];
+      const all = want.length && want.every((w) => got.some((h) => sim(w, h) >= 0.85));
+      // Finish after a pause: short once every target word is heard, longer otherwise (for mid-sentence pauses).
+      clearTimeout(endT); endT = setTimeout(finish, all ? 900 : 1800);
     };
     const ready = () => { if (ui.rec !== 'listening' || ui.ready) return; ui.ready = true; sfx('micOn'); const st = $('#recStatus'); if (st) st.textContent = 'Listening… speak now.'; };
     r.onaudiostart = ready; r.onstart = () => setTimeout(ready, 150);
@@ -698,7 +704,7 @@
         <div class="row" style="gap:8px;margin-top:12px"><button class="btn small" data-act="say" data-w="${esc(it.text)}">${icon('volume', 16)} Hear it</button><button class="btn small" data-act="say" data-w="${esc(it.text)}" data-rate="0.6">${icon('volume', 16)} Slowly</button></div>
       </div>
       ${consent ? `<div class="stack" style="align-items:center;gap:10px;padding:8px 0">
-        ${live ? '<canvas id="wave" class="wave" width="440" height="96"></canvas>' : ''}
+        ${live && !IOS ? '<canvas id="wave" class="wave" width="440" height="96"></canvas>' : ''}
         <button class="mic ${live ? 'live' : ''}${ui.rec === 'done' ? ' sm' : ''}" data-act="mic" aria-label="${live ? 'Stop' : 'Start speaking'}" ${S.offline ? 'disabled' : ''}>${icon(live ? 'x' : 'mic', 38)}</button>
         <p id="recStatus" class="small muted" style="text-align:center;max-width:36ch" aria-live="polite">${S.offline ? 'You are offline. Speaking feedback needs internet.' : status}</p>
         ${live ? `<p id="interim" class="small" style="min-height:1.5em;font-style:italic">${ui.interim ? '“' + esc(ui.interim) + '”' : ''}</p>` : ''}
@@ -924,7 +930,12 @@
     say: (el) => speak(el.dataset.w, Number(el.dataset.rate) || 0.95),
     play: (el) => { speak(cur().text, Number(el.dataset.rate) || 0.95); ui.plays++; const s = $('.view .small.muted'); render('nofocus'); },
     playMine: () => { if (!ui.myAudio) return; if (playing) playing.pause(); playing = new Audio(ui.myAudio); playing.play().catch(() => toast('This browser could not play the recording.')); },
-    mic: () => { if (ui.rec === 'listening') { ui.rec = 'idle'; stopCapture(); sfx('micOff'); render(true); } else startRec(); },
+    mic: () => {
+      if (ui.rec !== 'listening') return startRec();
+      sfx('micOff');
+      if (recog && ui.interim) { clearTimeout(endT); try { recog.stop(); } catch (e) { /* ignore */ } return; } // onend checks it
+      ui.rec = 'idle'; stopCapture(); render(true);
+    },
     demoSpeech: () => {
       const w = cur().text.replace(/[.,!?]/g, '').split(' ');
       if (w.length > 1) w[Math.min(1, w.length - 1)] = w[Math.min(1, w.length - 1)].slice(0, -2) + 'a';
