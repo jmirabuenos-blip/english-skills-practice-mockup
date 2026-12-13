@@ -726,8 +726,8 @@
         <div><div class="score-row"><span class="small muted">Pronunciation score</span><b>${ui.score}</b></div>${scaleBar(ui.score, ui.ok)}
           <div class="measure"><span>Accuracy</span><b>${ui.score}</b><span>Completeness</span><b>${ui.completeness}</b></div></div>
         <div class="words">${ui.words.map((w) => `<button class="w ${w.ok ? 'ok' : 'bad'}" data-act="say" data-w="${esc(w.word)}" title="Hear this word" aria-label="${esc(w.word)}, ${w.ok ? 'correct' : 'practice again'}">${esc(w.word)}</button>`).join('')}</div>
-        <div class="stack" style="gap:8px"><span class="small" style="font-weight:700">Listen and compare</span>
-          <div class="compare"><button class="btn" data-act="playMine" ${ui.myAudio ? '' : 'disabled'}>${icon('play', 18)} My recording<span class="tiny">${ui.myAudio ? 'kept on this device only' : 'not available for this attempt'}</span></button>
+        <div class="stack" style="gap:8px"><span class="small" style="font-weight:700">${IOS ? 'Listen to the correct version' : 'Listen and compare'}</span>
+          <div class="compare"${IOS ? ' style="grid-template-columns:1fr"' : ''}>${IOS ? '' : `<button class="btn" data-act="playMine" ${ui.myAudio ? '' : 'disabled'}>${icon('play', 18)} My recording<span class="tiny">${ui.myAudio ? 'kept on this device only' : 'not available for this attempt'}</span></button>`}
           <button class="btn" data-act="say" data-w="${esc(it.text)}" data-rate="0.85">${icon('volume', 18)} Correct version<span class="tiny">model audio</span></button></div></div>
         ${bad.length ? `<div class="stack" style="gap:6px"><span class="small" style="font-weight:700">Sound tips</span><div class="tips">${tips}</div>
 </div>` : ''}
