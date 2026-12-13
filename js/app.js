@@ -229,13 +229,25 @@
     }
   }
 
+  // iPhone: Safari cannot open a second microphone for the waveform, so animate it from speech activity instead.
+  function speechMeter() {
+    let lvl = 0.12, t = 0; const buf = new Uint8Array(128);
+    const loop = () => {
+      t += 0.18; lvl = Math.max(0.12, lvl * 0.95);
+      for (let i = 0; i < buf.length; i++) buf[i] = Math.min(255, 255 * lvl * (0.45 + 0.55 * Math.abs(Math.sin(t + i * 0.45)) * (0.6 + Math.random() * 0.8)));
+      drawWave(buf); raf = requestAnimationFrame(loop);
+    };
+    cancelAnimationFrame(raf); loop();
+    return (v) => { lvl = Math.max(lvl, v); };
+  }
   function startRec() {
     if (!SR) { ui.rec = 'unsupported'; render(true); return; }
     stopCapture();
     Object.assign(ui, { rec: 'listening', ready: false, interim: '' }); render(true);
     discardRecording();
     try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-    if (IOS) { startRecognition(); return; }
+    let bump = null;
+    if (IOS) { bump = speechMeter(); startRecognition(); return; }
     // Open the microphone first, then start recognition, so the two do not compete for the device.
     openMeter(drawWave).catch(() => { /* waveform and replay are optional */ }).then(() => {
       if (ui.rec !== 'listening') { stopCapture(); return; } // stopped before the mic opened
@@ -262,6 +274,7 @@
     r.onresult = (e) => {
       let t = ''; for (const res of e.results) t += (t ? ' ' : '') + res[0].transcript.trim();
       ui.interim = t; const el = $('#interim'); if (el) el.textContent = '“' + t + '”';
+      if (bump) bump(1);
       if (e.results[e.results.length - 1].isFinal) finalText = t;
       const it = cur(), got = norm(t).split(' ').filter(Boolean), want = it && it.text ? norm(it.text).split(' ').filter(Boolean) : [];
       const all = want.length && want.every((w) => got.some((h) => sim(w, h) >= 0.85));
@@ -269,7 +282,7 @@
       clearTimeout(endT); endT = setTimeout(finish, all ? 900 : 1800);
     };
     const ready = () => { if (ui.rec !== 'listening' || ui.ready) return; ui.ready = true; sfx('micOn'); const st = $('#recStatus'); if (st) st.textContent = 'Listening… speak now.'; };
-    r.onaudiostart = ready; r.onstart = () => setTimeout(ready, 150);
+    r.onaudiostart = ready; r.onspeechstart = () => { if (bump) bump(0.8); }; r.onstart = () => setTimeout(ready, 150);
     r.onerror = (e) => { if (e.error === 'aborted') { recog = null; return; } // we stopped it ourselves
       ui.rec = e.error === 'no-speech' ? 'nospeech' : 'error'; ui.recErr = e.error; recog = null; e.error === 'no-speech' ? stopCapture() : stopAll(); render(true); };
     r.onend = () => {
@@ -704,7 +717,7 @@
         <div class="row" style="gap:8px;margin-top:12px"><button class="btn small" data-act="say" data-w="${esc(it.text)}">${icon('volume', 16)} Hear it</button><button class="btn small" data-act="say" data-w="${esc(it.text)}" data-rate="0.6">${icon('volume', 16)} Slowly</button></div>
       </div>
       ${consent ? `<div class="stack" style="align-items:center;gap:10px;padding:8px 0">
-        ${live && !IOS ? '<canvas id="wave" class="wave" width="440" height="96"></canvas>' : ''}
+        ${live ? '<canvas id="wave" class="wave" width="440" height="96"></canvas>' : ''}
         <button class="mic ${live ? 'live' : ''}${ui.rec === 'done' ? ' sm' : ''}" data-act="mic" aria-label="${live ? 'Stop' : 'Start speaking'}" ${S.offline ? 'disabled' : ''}>${icon(live ? 'x' : 'mic', 38)}</button>
         <p id="recStatus" class="small muted" style="text-align:center;max-width:36ch" aria-live="polite">${S.offline ? 'You are offline. Speaking feedback needs internet.' : status}</p>
         ${live ? `<p id="interim" class="small" style="min-height:1.5em;font-style:italic">${ui.interim ? '“' + esc(ui.interim) + '”' : ''}</p>` : ''}
