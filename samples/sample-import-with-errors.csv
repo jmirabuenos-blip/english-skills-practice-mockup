@@ -1,0 +1,9 @@
+skill,topic,type,text,before,after,answers,hint,sentence,wrong,passage,question,option_a,option_b,option_c,correct_option,explanation
+speaking,vocabulary,,firewall,,,,,,,,,,,,,
+speaking,words,,comfortable,,,,,,,,,,,,,
+listening,sentences,,Save your work before the power goes out.,,,,,,,,,,,,,
+listening,grammer,,Check the cable first.,,,,,,,,,,,,,
+writing,sentences,blank,,They,their project last week.,finished|completed,finish (past tense),,,,,,,,,Last week is past time.
+writing,sentences,blank,,The meeting,at nine.,,,,,,,,,,,
+writing,sentences,arrange,,,,,,The printer is out of paper.,,,,,,,,Subject + verb + complement.
+reading,sentences,,,,,,,,,The lab opens at seven. Students must log in with their own accounts.,When does the lab open?,At six,At seven,At eight,D,
