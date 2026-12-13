@@ -1,6 +1,6 @@
 /* Offline support for the installed app: keeps the app files on the phone.
    Bump VERSION after changing any file so phones pick up the new copy. */
-const VERSION = 'esp-v21';
+const VERSION = 'esp-v22';
 const SHELL = ['./', './index.html', './?app=1', './css/app.css', './js/data.js', './js/tts-index.js', './js/app.js', './js/student-more.js', './js/admin.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => {

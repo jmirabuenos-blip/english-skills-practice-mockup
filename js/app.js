@@ -859,6 +859,13 @@
   /* ---------- render ---------- */
   const VIEWS = { setup: setupView, home: homeView, topics: topicsView, ownscript: ownScriptView, activity: activityView, results: resultsView };
   const AUTH = ['login', 'register', 'forgot'];
+  /* Laptop demo: shrink the phone frame (390x844 + border) so the whole phone fits the screen. */
+  function fitPhone() {
+    const f = $('.stage.android .frame'); if (!f || APP_MODE) return;
+    const h = innerHeight - ($('#demo').offsetHeight || 0) - 52, w = innerWidth - 24; // 52 = stage padding 24+24, plus 4 spare
+    f.style.zoom = Math.min(1, h / 864, w / 410).toFixed(3);
+  }
+  addEventListener('resize', () => fitPhone());
   function render(keepScroll) {
     const main0 = $('.main'); const y = window.scrollY, my = main0 ? main0.scrollTop : 0;
     document.body.classList.toggle('still', !S.motion);
@@ -884,6 +891,7 @@
         ${S.offline ? `<div class="banner">${icon('wifiOff', 18)}<span>You are offline. Downloaded topics still work; results will sync when you reconnect.</span></div>` : ''}
         <div class="view${wide ? ' wide' : ''}">${fn()}</div></div>${bottom()}</div></div>`;
     }
+    fitPhone();
     if (keepScroll) { window.scrollTo(0, y); const m = $('.main'); if (m) m.scrollTop = my; } else { window.scrollTo(0, 0); }
     if (ui.scrollResult) {
       ui.scrollResult = false; const r = $('#result');
