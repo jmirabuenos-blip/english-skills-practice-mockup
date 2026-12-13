@@ -971,10 +971,11 @@
     nextDay: () => { S.dayOffset = (S.dayOffset || 0) + 1; save(); render(true); toast(`Demo clock: day +${S.dayOffset}. ${dueWords().length} word${dueWords().length === 1 ? '' : 's'} due for review.`); },
     sync: () => syncNow(),
     dl: (el) => {
-      const key = el.dataset.v; ui.dl = ui.dl || {}; ui.dl[key] = 0; render(true);
+      const key = el.dataset.v; let done = 0; ui.dl = ui.dl || {}; ui.dl[key] = 0; render(true);
+      // Keep the progress here: leaving the screen clears ui, and the download must still finish.
       const t = setInterval(() => {
-        ui.dl[key] += 20;
-        if (ui.dl[key] >= 100) { clearInterval(t); delete ui.dl[key]; S.downloads[key] = now(); save(); toast('Saved for offline use.'); }
+        done += 20; (ui.dl = ui.dl || {})[key] = done;
+        if (done >= 100) { clearInterval(t); delete ui.dl[key]; S.downloads[key] = now(); save(); toast('Saved for offline use.'); }
         if (S.view === 'downloads') render(true);
       }, 220);
     },
