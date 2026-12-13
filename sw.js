@@ -1,7 +1,7 @@
 /* Offline support for the installed app: keeps the app files on the phone.
    Bump VERSION after changing any file so phones pick up the new copy. */
-const VERSION = 'esp-v20';
-const SHELL = ['./', './index.html', './?app=1', './css/app.css', './js/data.js', './js/app.js', './js/student-more.js', './js/admin.js',
+const VERSION = 'esp-v21';
+const SHELL = ['./', './index.html', './?app=1', './css/app.css', './js/data.js', './js/tts-index.js', './js/app.js', './js/student-more.js', './js/admin.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

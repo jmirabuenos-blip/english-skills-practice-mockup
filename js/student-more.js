@@ -67,7 +67,7 @@
         <div class="divider"></div>
         ${sw('sound', S.sound !== false, 'Sounds', 'Short sounds for right and wrong answers, the microphone turning on and off, and finishing an activity.')}
         <div class="divider"></div>
-        <div class="row between" style="gap:16px;flex-wrap:wrap"><span><b>Model voice</b><br><span class="small muted">The voice that reads listening items, speaking models and word meanings. Both are American English.</span></span>
+        <div class="row between" style="gap:16px;flex-wrap:wrap"><span><b>Model voice</b><br><span class="small muted">The voice that reads listening items, speaking models and word meanings. Both are American English. Demo voices by ElevenLabs.</span></span>
           <div class="row" role="group" aria-label="Model voice" style="gap:8px">${[['female', 'Female'], ['male', 'Male']].map(([v, l]) => `<button class="btn small ${S.voice === v ? 'primary' : ''}" data-act="voice" data-v="${v}" aria-pressed="${S.voice === v}">${l}</button>`).join('')}</div></div>
       </div>
       <div class="card stack"><h2 class="h3">Device check</h2><p class="small muted">Run the microphone, speaker and connection check again.</p><div><button class="btn" data-act="go" data-v="setup">${icon('mic', 18)} Check my device</button></div></div>

@@ -97,7 +97,7 @@
   };
   function sfx(kind) {
     if (S.sound === false || !SFX[kind]) return;
-    try { if (speechSynthesis.speaking) return; } catch (e) { /* no speech synthesis */ }
+    try { if (speechSynthesis.speaking || (ttsA && !ttsA.paused)) return; } catch (e) { /* no speech synthesis */ }
     if (ui.rec === 'listening' && kind !== 'micOn') return;
     try {
       sctx = sctx || new (window.AudioContext || window.webkitAudioContext)();
@@ -155,7 +155,23 @@
     return vs.find((v) => want.test(v.name) && !avoid.test(v.name)) || null;
   }
   try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) { /* none */ }
+  /* Demo only: pre-generated ElevenLabs files (js/tts-index.js) for a clearer voice; browser voice otherwise. */
+  let ttsA = null;
+  function hush() { if (ttsA) { ttsA.pause(); ttsA = null; } try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
   function speak(text, rate = 0.95) {
+    const t = String(text).trim(), T = window.TTS || {};
+    const id = T[t] || T[t.toLowerCase()] || T[t.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, '')];
+    if (id) {
+      hush();
+      const a = new Audio(`audio/${S.voice === 'male' ? 'm' : 'f'}/${id}.mp3`); ttsA = a;
+      a.playbackRate = Math.min(1, rate / 0.95);
+      a.onerror = () => { if (ttsA === a) { ttsA = null; browserSpeak(t, rate); } };
+      a.play().catch(() => { if (ttsA === a) { ttsA = null; browserSpeak(t, rate); } });
+      return;
+    }
+    browserSpeak(t, rate);
+  }
+  function browserSpeak(text, rate) {
     try {
       const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = rate;
       const v = modelVoice();
@@ -245,7 +261,7 @@
     stopCapture();
     Object.assign(ui, { rec: 'listening', ready: false, interim: '' }); render(true);
     discardRecording();
-    try { speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    hush();
     let bump = null;
     if (IOS) { bump = speechMeter(); startRecognition(); return; }
     // Open the microphone first, then start recognition, so the two do not compete for the device.
@@ -462,7 +478,7 @@
 
   /* ---------- navigation ---------- */
   function go(view) {
-    stopAll(); discardRecording(); speechSynthesis && speechSynthesis.cancel();
+    stopAll(); discardRecording(); hush();
     S.view = view; save(); render();
   }
   function setOffline(off) {
