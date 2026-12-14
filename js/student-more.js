@@ -6,8 +6,20 @@
     return `<div class="attempts" role="img" aria-label="Speaking scores on a 0 to 100 scale">${vals.map((v, n) => `<i class="${v < 80 ? 'low' : ''}" style="height:${Math.max(3, v)}%;animation-delay:${n * 0.03}s" title="${v}"></i>`).join('')}<span class="line" style="bottom:80%"><span>80 clear</span></span></div>
       <div class="row between tiny muted"><span>Oldest</span><span class="num">Latest ${vals[vals.length - 1]} of 100</span></div>`;
   }
+  function practiceDays(a) {
+    const days = new Set(a.map((x) => new Date(x.at).toDateString())), t = new Date();
+    const cells = Array.from({ length: 14 }, (_, i) => { const d = new Date(t); d.setDate(t.getDate() - 13 + i); return d; });
+    return `<div class="days" role="img" aria-label="Days you practiced in the last 14 days: ${cells.filter((d) => days.has(d.toDateString())).length}">${cells.map((d) => `<i class="${days.has(d.toDateString()) ? 'on' : ''}" title="${d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}"></i>`).join('')}</div>
+      <div class="row between tiny muted"><span>2 weeks ago</span><span>${cells.filter((d) => days.has(d.toDateString())).length} of 14 days</span><span>Today</span></div>`;
+  }
+  function improvedWords(a) {
+    const first = {}, out = [];
+    a.filter((x) => x.skill === 'speaking').forEach((x) => { if (x.score < 80) first[x.label] = true; else if (first[x.label] && !out.includes(x.label)) out.push(x.label); });
+    return out;
+  }
   function progressView() {
     const a = liveAttempts();
+    const better = improvedWords(a);
     const sp = a.filter((x) => x.skill === 'speaking').slice(-12).map((x) => x.score);
     return `<div class="stack screen" style="gap:20px">
       <div class="stack" style="gap:6px"><h1 class="h1">Your progress</h1><p class="muted">Private to you. No ranking or leaderboard; instructors see only anonymous summaries of at least 10 learners.</p></div>
@@ -22,6 +34,10 @@
           ${['speaking', 'listening', 'reading', 'writing'].map((k) => { const s = skillStats(k); return `<div class="stack" style="gap:6px"><div class="row between small"><span class="row" style="gap:8px">${icon(SKILL_ICON[k], 16)}<b>${D.SKILLS[k].name}</b></span><span class="muted">${s.n ? `${s.acc}% of ${s.n}` : 'Not started'}</span></div><div class="bar"><i style="width:${s.acc}%"></i></div></div>`; }).join('')}
         </div>
         <div class="card stack"><h2 class="h3">Speaking scores</h2>${attemptsChart(sp)}</div>
+      </div>
+      <div class="grid two">
+        <div class="card stack"><h2 class="h3">Practice days</h2>${practiceDays(a)}</div>
+        <div class="card stack"><h2 class="h3">Words you improved</h2>${better.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${better.slice(-12).map((w) => `<span class="chip ok">${icon('check', 12)} ${esc(w)}</span>`).join('')}</div><p class="tiny muted">Words you once mispronounced and later said clearly.</p>` : '<p class="small muted">When a word you mispronounced scores 80 or more later, it appears here.</p>'}</div>
       </div>
       <div class="stack"><h2 class="h3">History</h2>
       ${S.attempts.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Skill</th><th>Item</th><th class="r">Result</th><th>Status</th></tr></thead><tbody>
@@ -67,7 +83,10 @@
         <div class="divider"></div>
         ${sw('sound', S.sound !== false, 'Sounds', 'Short sounds for right and wrong answers, the microphone turning on and off, and finishing an activity.')}
         <div class="divider"></div>
-        <div class="row between" style="gap:16px;flex-wrap:wrap"><span><b>Model voice</b><br><span class="small muted">The voice that reads listening items, speaking models and word meanings. Both are American English. Demo voices by ElevenLabs.</span></span>
+        <div class="row between" style="gap:16px;flex-wrap:wrap"><span><b>Accent</b><br><span class="small muted">The voice you hear and the pronunciation check always use the same accent.${S.accent === 'gb' ? ' Mockup: British uses your device\'s UK voice.' : ''}</span></span>
+          <div class="row" role="group" aria-label="Accent" style="gap:8px">${[['us', 'American'], ['gb', 'British']].map(([v, l]) => `<button class="btn small ${S.accent === v ? 'primary' : ''}" data-act="accent" data-v="${v}" aria-pressed="${S.accent === v}">${l}</button>`).join('')}</div></div>
+        <div class="divider"></div>
+        <div class="row between" style="gap:16px;flex-wrap:wrap"><span><b>Model voice</b><br><span class="small muted">The voice that reads listening items, speaking models and word meanings. Demo American voices by ElevenLabs.</span></span>
           <div class="row" role="group" aria-label="Model voice" style="gap:8px">${[['female', 'Female'], ['male', 'Male']].map(([v, l]) => `<button class="btn small ${S.voice === v ? 'primary' : ''}" data-act="voice" data-v="${v}" aria-pressed="${S.voice === v}">${l}</button>`).join('')}</div></div>
       </div>
       <div class="card stack"><h2 class="h3">Device check</h2><p class="small muted">Run the microphone, speaker and connection check again.</p><div><button class="btn" data-act="go" data-v="setup">${icon('mic', 18)} Check my device</button></div></div>

@@ -28,7 +28,7 @@
   S.items.forEach((i) => { if (i.course === undefined) { const s = D.items.find((x) => x.id === i.id); if (s && s.course !== undefined) i.course = s.course; } });
   // Sample items not yet in saved data are added; sample items nobody edited take the current sample rating.
   D.items.forEach((s) => { const i = S.items.find((x) => x.id === s.id); if (!i) S.items.push(clone(s)); else if (i.updated === s.updated && (i.text || i.q) === (s.text || s.q)) i.diff = s.diff; });
-  S.level = S.level || 'rec'; S.voice = S.voice || 'female';
+  S.level = S.level || 'rec'; S.voice = S.voice || 'female'; S.accent = S.accent || 'us';
   S.elo = S.elo || { th: {}, b: {} }; S.review = S.review || {}; S.dayOffset = S.dayOffset || 0;
   Object.keys(S.practice).forEach((w) => { if (!S.review[w]) S.review[w] = { step: 0, due: Date.now() }; });
   const diffTag = (it) => { const l = it.status === 'validated' && D.levelOf(it); return l ? ` <span class="course">· ${D.LEVELS[l].name}</span>` : ''; };
@@ -42,6 +42,7 @@
 
   /* ---------- icons ---------- */
   const P = {
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v4"/>',
     headphones: '<path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',
     book: '<path d="M2 5h7a3 3 0 013 3v12a2 2 0 00-2-2H2zM22 5h-7a3 3 0 00-3 3v12a2 2 0 012-2h8z"/>',
@@ -147,10 +148,11 @@
   /* Model voice (Settings): the real app uses Azure text-to-speech with an American English female or
      male neural voice. The mockup picks a matching browser voice; if the browser does not say which
      voice is which (e.g., on Android), it changes the pitch instead. */
-  const FEMALE = /\b(zira|aria|jenny|samantha|susan|karen|hazel|libby|allison|ava|emma|michelle|female|woman)\b/i;
+  const FEMALE = /\b(zira|aria|jenny|samantha|susan|karen|hazel|libby|sonia|allison|ava|emma|michelle|female|woman)\b/i;
   const MALE = /\b(david|mark|guy|daniel|alex|fred|george|christopher|eric|james|ryan|tom|male|man)\b/i;
+  const LANG = () => (S.accent === 'gb' ? 'en-GB' : 'en-US');
   function modelVoice() {
-    let vs = []; try { vs = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang)); } catch (e) { /* none */ }
+    let vs = []; try { vs = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').toLowerCase() === LANG().toLowerCase()); } catch (e) { /* none */ }
     const want = S.voice === 'male' ? MALE : FEMALE, avoid = S.voice === 'male' ? FEMALE : MALE;
     return vs.find((v) => want.test(v.name) && !avoid.test(v.name)) || null;
   }
@@ -161,7 +163,8 @@
   function speak(text, rate = 0.95) {
     const t = String(text).trim(), T = window.TTS || {};
     const id = T[t] || T[t.toLowerCase()] || T[t.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, '')];
-    if (id) {
+    // shortcut: the ElevenLabs demo files are American only; British uses the browser's UK voice.
+    if (id && S.accent !== 'gb') {
       hush();
       const a = new Audio(`audio/${S.voice === 'male' ? 'm' : 'f'}/${id}.mp3`); ttsA = a;
       a.playbackRate = Math.min(1, rate / 0.95);
@@ -173,7 +176,7 @@
   }
   function browserSpeak(text, rate) {
     try {
-      const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = rate;
+      const u = new SpeechSynthesisUtterance(text); u.lang = LANG(); u.rate = rate;
       const v = modelVoice();
       if (v) u.voice = v; else u.pitch = S.voice === 'male' ? 0.75 : 1.2;
       speechSynthesis.cancel(); speechSynthesis.speak(u);
@@ -187,6 +190,7 @@
     if (it.type === 'blank') return `${it.before} ___ ${it.after}`;
     if (it.type === 'fix') return `Fix: ${it.wrong}`;
     if (it.type === 'arrange') return `Arrange: ${it.sentence}`;
+    if (it.type === 'free') return `Free writing: ${it.prompt.split(' ').slice(0, 8).join(' ')}…`;
     return it.id;
   }
   const liveAttempts = () => S.attempts.filter((a) => !a.voided);
@@ -282,7 +286,7 @@
       try { m.start(); } catch (e) { /* replay is optional */ }
     }
     function startRecognition() {
-    const r = new SR(); r.lang = 'en-US'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = true;
+    const r = new SR(); r.lang = LANG(); r.interimResults = true; r.maxAlternatives = 1; r.continuous = true;
     let finalText = '';
     const finish = () => { try { r.stop(); } catch (er) { /* ignore */ } };
     const it0 = cur(), words = it0 && it0.text ? norm(it0.text).split(' ').filter(Boolean).length : 1;
@@ -403,7 +407,7 @@
   }
   function resetItem() {
     discardRecording();
-    Object.assign(ui, { answer: '', grammar: null, checked: false, ok: null, rec: 'idle', heard: '', interim: '', words: [], score: null, picked: null, plays: 0, gloss: null });
+    Object.assign(ui, { answer: '', grammar: null, checked: false, ok: null, rec: 'idle', heard: '', interim: '', words: [], score: null, picked: null, plays: 0, gloss: null, photo: null, qStarted: false, showP: false, lookedBack: false });
     const it = cur();
     if (it && it.type === 'arrange') { ui.pool = shuffle(it.sentence.split(' ').map((w, i) => ({ i, w })), it.id); ui.line = []; }
     if (it && it.type === 'fix') ui.answer = it.wrong;
@@ -418,12 +422,12 @@
   }
   function record(ok, score, answer) {
     const it = cur();
-    if (it.topic !== 'own') S.attempts.push({ id: 'a' + Date.now().toString(36), user: S.user?.name, itemId: it.id, label: itemLabel(it), skill: ui.skill, topic: ui.topic, ok, score, answer, at: now(), synced: !S.offline, voided: false });
-    ui.results.push({ label: itemLabel(it), answer, ok, score });
+    if (it.topic !== 'own') S.attempts.push({ id: 'a' + Date.now().toString(36), user: S.user?.name, itemId: it.id, label: itemLabel(it), skill: ui.skill, topic: ui.topic, ok, score, answer, at: now(), synced: !S.offline, voided: false, ...(ui.lookedBack ? { lookedBack: true } : {}) });
+    ui.results.push({ label: itemLabel(it), answer, ok, score, lookedBack: ui.lookedBack });
     if (APP_MODE && S.motion && navigator.vibrate) navigator.vibrate(ok ? 12 : [10, 40, 10]);
     // Speaking only: a brighter chime when the pronunciation score is 90+ (feedback on that attempt; not counted or stored).
     sfx(!ok ? 'wrong' : (ui.skill === 'speaking' && score >= 90 ? 'clear' : 'right'));
-    eloUpdate(it, ui.skill === 'speaking' ? (score || 0) / 100 : ok ? 1 : 0);
+    if (it.type !== 'free') eloUpdate(it, ui.skill === 'speaking' ? (score || 0) / 100 : ok ? 1 : 0);
     save();
   }
   function evaluateSpeech(heard) {
@@ -462,6 +466,11 @@
       answer = ui.line.map((x) => x.w).join(' ');
       if (!ui.line.length) { toast('Tap the words to build the sentence first.'); return; }
       ok = norm(answer) === norm(it.sentence); score = ok ? 100 : 0;
+    } else if (it.type === 'free') {
+      const n = (ui.answer.match(/[A-Za-z']+/g) || []).length;
+      if (n < it.min) { toast(`Write at least ${it.min} words (you have ${n}).`); return; }
+      ui.grammar = ui.answer.split(/(?<=[.!?])\s+/).flatMap(grammarCheck);
+      ok = true; score = Math.max(0, 100 - ui.grammar.length * 10);
     } else {
       if (!norm(ui.answer)) { toast('Type your answer first.'); return; }
       ok = it.answers.includes(norm(ui.answer)); score = ok ? 100 : 0;
@@ -771,23 +780,50 @@
       const key = norm(w);
       return `<span class="tw ${terms[key] ? 'term' : ''}" data-act="${terms[key] ? 'gloss' : 'say'}" data-w="${esc(key)}">${esc(w)}</span>`;
     }).join(' ');
-    return `<div class="entry-meta"><span>${esc(D.TOPICS[it.topic].name)}${courseTag(it)}${diffTag(it)}</span>${sealLabel()}</div>
+    // Hard level: the passage hides when the question begins (reading for recall); looking back is allowed and recorded.
+    const hard = D.levelOf(it) === 'hard';
+    const lvl = it.lvl ? ` <span class="course">· ${D.COMPREHENSION[it.lvl]} question</span>` : '';
+    const meta = `<div class="entry-meta"><span>${esc(D.TOPICS[it.topic].name)}${courseTag(it)}${diffTag(it)}${lvl}</span>${sealLabel()}</div>`;
+    if (hard && !ui.qStarted) {
+      return meta + `<div class="card stack" style="gap:10px"><span class="small muted">Hard level: read carefully. The passage hides when the question appears.</span>
+        <p class="passage">${words}</p>
+        ${ui.gloss ? `<div class="gloss"><b>${esc(ui.gloss)}</b>: ${esc(terms[ui.gloss])}</div>` : ''}</div>
+        <button class="btn primary" data-act="qstart">I'm ready for the question ${icon('chev', 18)}</button>`;
+    }
+    if (hard && !ui.showP && !ui.checked) {
+      return meta + `<div class="card row between" style="gap:12px"><span class="small muted">The passage is hidden. Answer from what you remember.</span>
+          <button class="btn small" data-act="showp">Show passage again</button></div>` + question();
+    }
+    return meta + `
       <div class="card stack" style="gap:10px">
+        ${hard && ui.lookedBack && !ui.checked ? '<span class="tiny muted">You looked back at the passage. This is noted in your results.</span>' : ''}
         <div class="row between"><span class="small muted">Read the passage. Tap any word to hear it; underlined words show a definition.</span><button class="btn small" data-act="say" data-w="${esc(it.passage)}">${icon('volume', 16)} Read aloud</button></div>
         <p class="passage">${words}</p>
         ${ui.gloss ? `<div class="gloss"><b>${esc(ui.gloss)}</b>: ${esc(terms[ui.gloss])} <button class="btn ghost small" data-act="say" data-w="${esc(ui.gloss)}">${icon('volume', 14)} Hear</button></div>` : ''}
-      </div>
-      <h2 class="h2">${esc(it.q)}</h2>
+      </div>` + question();
+    function question() {
+      return `<h2 class="h2">${esc(it.q)}</h2>
       <div class="stack" style="gap:10px">${it.opts.map((o, i) => {
         let cls = '';
         if (ui.checked) cls = i === it.a ? 'right' : i === ui.picked ? 'wrong' : '';
         return `<button class="opt ${cls}" data-act="pick" data-v="${i}" ${ui.checked ? 'aria-disabled="true"' : ''}>${String.fromCharCode(65 + i)}. ${esc(o)}</button>`;
       }).join('')}</div>`;
+    }
   }
   function writingBody(it) {
     return `<div class="entry-meta"><span>${esc(D.TOPICS[it.topic].name)}${it.career ? ' <span class="career">· Career English</span>' : ''}${courseTag(it)}${diffTag(it)}</span>${sealLabel()}</div>` + writingInner(it);
   }
   function writingInner(it) {
+    if (it.type === 'free') {
+      const n = (ui.answer.match(/[A-Za-z']+/g) || []).length;
+      return `<div class="card stack" style="gap:10px"><span class="small muted">Write your answer. You can type it, or write it on paper and take a photo.</span>
+          <div class="target" style="font-size:clamp(18px,3.6cqi,24px);line-height:1.45">${esc(it.prompt)}</div></div>
+        ${ui.photo ? `<div class="card stack" style="gap:8px"><img src="${ui.photo}" alt="Photo of your handwriting" class="hw-photo">
+          <div class="fb">Check the text below against your paper and fix any word that was read wrongly, then check your writing. <span class="tiny muted">Mockup: type what you wrote. The full app fills this box from your photo with a handwriting recognition service; the photo is not stored.</span></div></div>` : ''}
+        <div class="field"><label class="lbl" for="ans">${ui.photo ? 'Recognized text' : 'Your paragraph'}</label><textarea id="ans" class="input" rows="6" data-model="answer" ${ui.checked ? 'disabled' : ''} spellcheck="false" placeholder="Start writing here">${esc(ui.answer)}</textarea>
+          <div class="row between tiny muted"><span>At least ${it.min} words</span><span class="wc">${n} words</span></div></div>
+        ${ui.checked ? '' : `<label class="btn" style="align-self:flex-start">${icon('camera', 18)} ${ui.photo ? 'Retake photo' : 'Write on paper instead'}<input type="file" accept="image/*" capture="environment" data-photo hidden></label>`}`;
+    }
     if (it.type === 'arrange') {
       return `<div class="card stack" style="gap:12px"><span class="small muted">Tap the words in the correct order to build the sentence.</span>
         <div class="tiles answer-line" aria-label="Your sentence">${ui.line.length ? ui.line.map((x, n) => `<button class="tilew" data-act="unplace" data-v="${n}" ${ui.checked ? 'disabled' : ''}>${esc(x.w)}</button>`).join('') : '<span class="small muted" style="padding:10px">Your sentence appears here</span>'}</div>
@@ -814,12 +850,12 @@
       if (ui.skill === 'listening') detail = ui.ok ? 'You typed it exactly.' : `The audio said: “${it.text}”.`;
       if (!ui.ok && it.type === 'arrange') detail = `Correct order: “${it.sentence}”. ${it.why}`;
       if (!ui.ok && it.type === 'fix') detail = `Correct: “${it.correct || it.answers[0][0].toUpperCase() + it.answers[0].slice(1) + '.'}” ${it.why}`;
-      fb = `<div class="fb ${ui.ok ? 'ok' : 'bad'}"><b>${ui.ok ? 'Correct.' : 'Not quite.'}</b> ${esc(detail)}</div>`;
+      fb = `<div class="fb ${ui.ok ? 'ok' : 'bad'}"><b>${it.type === 'free' ? (ui.grammar.length ? `${ui.grammar.length} thing${ui.grammar.length > 1 ? 's' : ''} to check.` : 'No problems found.') : ui.ok ? 'Correct.' : 'Not quite.'}</b> ${esc(detail)}</div>`;
     }
     if (ui.checked && ui.grammar && ui.grammar.length) {
       fb += `<div class="card stack gcheck" style="gap:8px"><div class="small" style="font-weight:700">Grammar check</div>
         ${ui.grammar.map((g) => `<div class="small">${esc(g.msg)}${g.bad ? ` <span class="gbad">${esc(g.bad)}</span> →` : ''} <b>${esc(g.fix)}</b></div>`).join('')}
-        <div class="tiny muted">Explanations come from the grammar checker. The validated answer key decides right or wrong.</div></div>`;
+        <div class="tiny muted">${it.type === 'free' ? 'Explanations come from the grammar checker. Free writing is not marked right or wrong.' : 'Explanations come from the grammar checker. The validated answer key decides right or wrong.'}</div></div>`;
     }
     const showCheck = (ui.skill === 'listening' || ui.skill === 'writing') && !ui.checked;
     const last = ui.idx >= n - 1;
@@ -848,7 +884,7 @@
         <p class="muted" style="font-size:18px">${sp ? `Average pronunciation score: <b>${avg}</b> of 100` : `You answered <b>${ok} of ${r.length}</b> correctly.`}</p>
       </div>
       <div class="card stack" style="gap:0;padding:6px 18px">
-        ${r.length ? r.map((x) => `<div class="row between review"><div style="min-width:0;flex:1"><div style="font-weight:700">${esc(x.label)}</div>${x.answer ? `<div class="small muted">${sp ? 'Heard' : 'Your answer'}: ${esc(x.answer)}</div>` : '<div class="small muted">Skipped</div>'}</div>
+        ${r.length ? r.map((x) => `<div class="row between review"><div style="min-width:0;flex:1"><div style="font-weight:700">${esc(x.label)}</div>${x.lookedBack ? '<div class="tiny muted">Looked back at the passage</div>' : ''}${x.answer ? `<div class="small muted">${sp ? 'Heard' : 'Your answer'}: ${esc(x.answer)}</div>` : '<div class="small muted">Skipped</div>'}</div>
           <span class="chip ${x.ok ? 'ok' : 'bad'} r">${x.ok ? icon('check', 12) : icon('x', 12)} ${sp ? x.score : x.ok ? 'Correct' : 'Review'}</span></div>`).join('') : '<p class="empty">No items answered.</p>'}
       </div>
       ${sp && dueWords().length ? `<div class="card soft row between"><span class="small"><b>${dueWords().length} word${dueWords().length > 1 ? 's' : ''}</b> due in My practice words.</span><button class="btn small primary" data-act="start" data-skill="speaking" data-topic="practice">Review them now</button></div>` : ''}
@@ -963,6 +999,7 @@
     },
     start: (el) => startSession(el.dataset.skill, el.dataset.topic, el.dataset.level || S.level),
     level: (el) => { S.level = el.dataset.v; save(); render(true); },
+    accent: (el) => { S.accent = el.dataset.v; save(); render(true); speak('This is the model voice for listening and speaking practice.'); },
     voice: (el) => { S.voice = el.dataset.v; save(); render(true); speak('This is the model voice for listening and speaking practice.'); },
     say: (el) => speak(el.dataset.w, Number(el.dataset.rate) || 0.95),
     play: (el) => { speak(cur().text, Number(el.dataset.rate) || 0.95); ui.plays++; const s = $('.view .small.muted'); render('nofocus'); },
@@ -989,6 +1026,8 @@
       Object.assign(ui, { picked: i, checked: true, ok: i === it.a, score: i === it.a ? 100 : 0 });
       record(ui.ok, ui.score, it.opts[i]); render(true);
     },
+    qstart: () => { ui.qStarted = true; render(true); },
+    showp: () => { ui.showP = true; ui.lookedBack = true; render(true); },
     gloss: (el) => { ui.gloss = el.dataset.w; speak(el.dataset.w); render('nofocus'); },
     place: (el) => { const n = Number(el.dataset.v); ui.line.push(ui.pool.splice(n, 1)[0]); render(true); },
     unplace: (el) => { const n = Number(el.dataset.v); ui.pool.push(ui.line.splice(n, 1)[0]); render(true); },
@@ -1035,8 +1074,13 @@
     }
     const el = e.target; if (!el.dataset || !el.dataset.model) return;
     setModel(el.dataset.model, el.type === 'checkbox' ? el.checked : el.value);
+    const wc = el.id === 'ans' && $('.wc'); if (wc) wc.textContent = `${(el.value.match(/[A-Za-z']+/g) || []).length} words`;
   });
   document.addEventListener('change', (e) => {
+    if (e.target.dataset && e.target.dataset.photo !== undefined && e.target.files[0]) {
+      if (ui.photo) URL.revokeObjectURL(ui.photo);
+      ui.photo = URL.createObjectURL(e.target.files[0]); render(true); return;
+    }
     const el = e.target; if (el.tagName === 'SELECT' && el.dataset.model) setModel(el.dataset.model, el.value);
   });
   document.addEventListener('keydown', (e) => {

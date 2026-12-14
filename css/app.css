@@ -458,3 +458,8 @@ body.settle .screen > *, body.settle .contents > *, body.settle .bottom button s
 .btn, .card.tap, .crow, .opt, .bottom button, .tilew, .iconbtn { position: relative; overflow: hidden; }
 .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .16; transform: scale(0); pointer-events: none; animation: ripple .55s var(--ease) forwards; }
 @keyframes ripple { to { transform: scale(1); opacity: 0; } }
+/* Practice days (last 14 days) and handwriting photo */
+.days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; }
+.days i { aspect-ratio: 1; border-radius: 4px; background: var(--line, #e5e2da); }
+.days i.on { background: var(--cloth); animation: pop .3s var(--ease) both; }
+.hw-photo { width: 100%; max-height: 240px; object-fit: contain; border-radius: 8px; background: #f4f2ee; }

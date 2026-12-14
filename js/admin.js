@@ -21,9 +21,12 @@
       reading: `<div class="field"><label class="lbl" for="ed-p">Passage</label><textarea id="ed-p" class="input" data-model="edit.passage">${esc(e.passage)}</textarea></div>
         <div class="field"><label class="lbl" for="ed-q">Question</label><input id="ed-q" class="input" data-model="edit.q" value="${esc(e.q)}"></div>
         ${[0, 1, 2].map((i) => `<div class="field"><label class="lbl" for="ed-o${i}">Option ${String.fromCharCode(65 + i)}${i === Number(e.a || 0) ? ' (correct)' : ''}</label><input id="ed-o${i}" class="input" data-model="edit.opts.${i}" value="${esc((e.opts || [])[i])}"></div>`).join('')}
+        <div class="field"><label class="lbl" for="ed-lvl">Comprehension level</label><select id="ed-lvl" class="input" data-model="edit.lvl">${Object.entries(D.COMPREHENSION).map(([k, v]) => `<option value="${k}" ${(e.lvl || 'literal') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div class="field"><label class="lbl" for="ed-a">Correct option</label><select id="ed-a" class="input" data-model="edit.a">${[0, 1, 2].map((i) => `<option value="${i}" ${Number(e.a || 0) === i ? 'selected' : ''}>${String.fromCharCode(65 + i)}</option>`).join('')}</select></div>`,
-      writing: `<div class="field"><label class="lbl" for="ed-type">Activity type</label><select id="ed-type" class="input" data-model="edit.type" data-act="edType"><option value="blank" ${e.type === 'blank' ? 'selected' : ''}>Missing word</option><option value="arrange" ${e.type === 'arrange' ? 'selected' : ''}>Arrange the words</option><option value="fix" ${e.type === 'fix' ? 'selected' : ''}>Fix the sentence</option></select></div>
-        ${e.type === 'arrange' ? `<div class="field"><label class="lbl" for="ed-s">Correct sentence (students see the words shuffled)</label><input id="ed-s" class="input" data-model="edit.sentence" value="${esc(e.sentence)}"></div>`
+      writing: `<div class="field"><label class="lbl" for="ed-type">Activity type</label><select id="ed-type" class="input" data-model="edit.type" data-act="edType"><option value="blank" ${e.type === 'blank' ? 'selected' : ''}>Missing word</option><option value="arrange" ${e.type === 'arrange' ? 'selected' : ''}>Arrange the words</option><option value="fix" ${e.type === 'fix' ? 'selected' : ''}>Fix the sentence</option><option value="free" ${e.type === 'free' ? 'selected' : ''}>Free writing (typed or handwritten)</option></select></div>
+        ${e.type === 'free' ? `<div class="field"><label class="lbl" for="ed-pr">Writing prompt</label><textarea id="ed-pr" class="input" data-model="edit.prompt">${esc(e.prompt)}</textarea></div>
+          <div class="field"><label class="lbl" for="ed-min">Minimum words</label><input id="ed-min" class="input" type="number" min="5" data-model="edit.min" value="${esc(e.min || 30)}"></div>`
+        : e.type === 'arrange' ? `<div class="field"><label class="lbl" for="ed-s">Correct sentence (students see the words shuffled)</label><input id="ed-s" class="input" data-model="edit.sentence" value="${esc(e.sentence)}"></div>`
         : e.type === 'fix' ? `<div class="field"><label class="lbl" for="ed-w">Sentence with one error</label><input id="ed-w" class="input" data-model="edit.wrong" value="${esc(e.wrong)}"></div>
           <div class="field"><label class="lbl" for="ed-ans">Correct sentence</label><input id="ed-ans" class="input" data-model="edit.answer" value="${esc(e.answer)}"></div>`
         : `<div class="grid two" style="gap:10px"><div class="field"><label class="lbl" for="ed-b">Text before the blank</label><input id="ed-b" class="input" data-model="edit.before" value="${esc(e.before)}"></div>
@@ -84,14 +87,15 @@
     edType: () => {},
     edSave: (el) => {
       const e = ui.edit, status = el.dataset.v;
-      const need = { speaking: e.text, listening: e.text, reading: e.passage && e.q && e.opts.every(Boolean), writing: e.type === 'arrange' ? e.sentence : e.type === 'fix' ? e.wrong && e.answer : e.before && e.answer };
+      const need = { speaking: e.text, listening: e.text, reading: e.passage && e.q && e.opts.every(Boolean), writing: e.type === 'free' ? e.prompt : e.type === 'arrange' ? e.sentence : e.type === 'fix' ? e.wrong && e.answer : e.before && e.answer };
       if (!need[e.skill]) { toast('Please fill in the required fields.'); return; }
       const out = { skill: e.skill, topic: e.topic, status, comment: '', updated: today(), diff: Number(e.diff ?? { words: -1, vocabulary: 0, sentences: 1 }[e.topic] ?? 0), course: D.courseKey(e) };
       if (e.skill === 'speaking' || e.skill === 'listening') out.text = e.text.trim();
-      if (e.skill === 'reading') Object.assign(out, { passage: e.passage.trim(), q: e.q.trim(), opts: e.opts.map((o) => o.trim()), a: Number(e.a), why: e.why });
+      if (e.skill === 'reading') Object.assign(out, { passage: e.passage.trim(), q: e.q.trim(), opts: e.opts.map((o) => o.trim()), a: Number(e.a), why: e.why, lvl: e.lvl || 'literal' });
       if (e.skill === 'writing') {
         Object.assign(out, { type: e.type, why: e.why });
-        if (e.type === 'arrange') out.sentence = e.sentence.trim();
+        if (e.type === 'free') Object.assign(out, { prompt: e.prompt.trim(), min: Math.max(5, Number(e.min) || 30) });
+        else if (e.type === 'arrange') out.sentence = e.sentence.trim();
         else if (e.type === 'fix') Object.assign(out, { wrong: e.wrong.trim(), correct: e.answer.trim(), answers: [norm(e.answer)] });
         else Object.assign(out, { before: e.before.trim(), after: e.after.trim(), hint: e.hint, answers: e.answer.split(',').map(norm).filter(Boolean) });
       }
@@ -254,6 +258,7 @@
   function preview(it) {
     if (it.skill === 'reading') return `<p class="small">${esc(it.passage)}</p><p><b>${esc(it.q)}</b></p><ol type="A" class="small" style="margin:0;padding-left:20px">${it.opts.map((o, i) => `<li>${esc(o)}${i === it.a ? ' <span class="chip ok">answer</span>' : ''}</li>`).join('')}</ol>`;
     if (it.skill === 'writing') {
+      if (it.type === 'free') return `<p><b>Free writing:</b> ${esc(it.prompt)}</p><p class="small muted">At least ${it.min} words. No answer key; the grammar checker gives explanations.</p>`;
       if (it.type === 'arrange') return `<p><b>Arrange:</b> ${esc(it.sentence)}</p>`;
       if (it.type === 'fix') return `<p><b>Error sentence:</b> ${esc(it.wrong)}</p><p class="small">Accepted: ${esc(it.answers.join(' / '))}</p>`;
       return `<p class="disp" style="font-size:20px">${esc(it.before)} <span class="blank">${esc(it.answers[0])}</span> ${esc(it.after)}</p><p class="small muted">Hint: ${esc(it.hint)}</p>`;
